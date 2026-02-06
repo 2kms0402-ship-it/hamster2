@@ -1,0 +1,1038 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Hamster Keeper (Flash-style UI + Realistic-ish 3D)</title>
+  <style>
+    :root{
+      --panel: rgba(255,255,255,.78);
+      --panel2: rgba(255,255,255,.62);
+      --ink: #1c2430;
+      --ink2:#2b3647;
+      --shadow: 0 18px 50px rgba(0,0,0,.18);
+      --stroke: rgba(30,40,55,.18);
+    }
+    html, body {
+      margin:0; height:100%; overflow:hidden;
+      font-family: ui-rounded, system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      background: radial-gradient(1200px 800px at 20% 10%, #fff2c6, transparent 55%),
+                  radial-gradient(900px 700px at 80% 15%, #d4f7ff, transparent 55%),
+                  radial-gradient(900px 700px at 60% 95%, #e3dcff, transparent 60%),
+                  linear-gradient(#f7fbff, #fff3e6);
+    }
+    #app { position:fixed; inset:0; }
+
+    /* Flash-game style HUD */
+    #hud {
+      position:fixed; left:14px; top:14px; z-index:10;
+      width:min(380px, calc(100% - 28px));
+      color:var(--ink);
+      background: var(--panel);
+      border:1px solid var(--stroke);
+      border-radius:18px;
+      box-shadow: var(--shadow);
+      padding:12px 14px 12px;
+      backdrop-filter: blur(10px);
+    }
+    #hud header{
+      display:flex; align-items:center; justify-content:space-between; gap:10px;
+      margin-bottom:10px;
+    }
+    #hud .title{
+      font-weight:900; letter-spacing:.2px; font-size:14px; color:var(--ink);
+      display:flex; align-items:center; gap:8px;
+    }
+    #hud .badge{
+      font-weight:900; font-size:11px; padding:4px 8px; border-radius:999px;
+      background: rgba(255, 210, 110, .55);
+      border:1px solid rgba(210,140,40,.25);
+    }
+
+    .row{ display:grid; grid-template-columns: 74px 1fr 70px; gap:10px; align-items:center; margin:7px 0; font-size:12px; }
+    .label{ font-weight:800; color:var(--ink2); }
+    .value{ text-align:right; font-weight:900; }
+
+    .bar{
+      height:12px; border-radius:999px;
+      background: rgba(25, 40, 55, .08);
+      border:1px solid rgba(30,40,55,.14);
+      overflow:hidden;
+      position:relative;
+    }
+    .fill{
+      height:100%;
+      width:0%;
+      border-radius:999px;
+      background: linear-gradient(90deg, rgba(120,255,190,.95), rgba(80,220,255,.9));
+    }
+    .fill.food{ background: linear-gradient(90deg, rgba(255,180,120,.95), rgba(255,220,140,.95)); }
+    .fill.water{ background: linear-gradient(90deg, rgba(110,190,255,.95), rgba(120,255,240,.9)); }
+
+    #statePill{
+      margin-top:10px;
+      display:flex; align-items:center; justify-content:space-between; gap:10px;
+      background: var(--panel2);
+      border:1px solid rgba(30,40,55,.14);
+      border-radius:14px;
+      padding:10px 12px;
+    }
+    #stateText{ font-weight:900; }
+    #tips{
+      margin-top:10px;
+      font-size:12px; line-height:1.55;
+      color: rgba(28,36,48,.86);
+    }
+    .kbd{
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size:11px; font-weight:900;
+      padding:2px 7px; border-radius:10px;
+      background: rgba(255,255,255,.75);
+      border:1px solid rgba(30,40,55,.18);
+    }
+
+    #toast{
+      position:fixed; left:50%; top:14px; transform:translateX(-50%);
+      z-index:11; display:none;
+      color:#17202b;
+      background: rgba(255,255,255,.86);
+      border:1px solid rgba(30,40,55,.16);
+      box-shadow: 0 18px 40px rgba(0,0,0,.14);
+      padding:10px 14px; border-radius:999px;
+      font-weight:900; font-size:12px;
+      backdrop-filter: blur(10px);
+    }
+
+    #win{
+      position:fixed; inset:0; display:none; align-items:center; justify-content:center; z-index:20;
+      background: rgba(20,24,34,.25);
+      backdrop-filter: blur(12px);
+    }
+    #win .card{
+      width:min(560px, calc(100% - 28px));
+      background: rgba(255,255,255,.78);
+      border:1px solid rgba(30,40,55,.18);
+      border-radius:22px;
+      padding:18px 18px 14px;
+      box-shadow: 0 26px 70px rgba(0,0,0,.18);
+      color: var(--ink);
+    }
+    #win h2{ margin:0 0 8px; font-size:18px; font-weight:1000; }
+    #win p{ margin:0 0 12px; font-size:13px; line-height:1.55; color:rgba(28,36,48,.85); }
+    #win button{
+      cursor:pointer;
+      border-radius:14px;
+      padding:11px 12px;
+      font-weight:1000;
+      border:1px solid rgba(30,40,55,.18);
+      background: rgba(255,255,255,.78);
+    }
+    #win button:hover{ background: rgba(255,255,255,.92); }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <div id="toast"></div>
+
+  <div id="hud">
+    <header>
+      <div class="title">🐹 햄스터 키우기 <span class="badge">Flash 느낌 UI</span></div>
+      <div style="font-weight:1000; font-size:12px;">목표: 호감도 100</div>
+    </header>
+
+    <div class="row">
+      <div class="label">호감도</div>
+      <div class="bar"><div id="affFill" class="fill"></div></div>
+      <div class="value" id="affText">0/100</div>
+    </div>
+
+    <div class="row">
+      <div class="label">밥(그릇)</div>
+      <div class="bar"><div id="foodFill" class="fill food"></div></div>
+      <div class="value" id="foodText">0%</div>
+    </div>
+
+    <div class="row">
+      <div class="label">물(급수)</div>
+      <div class="bar"><div id="waterFill" class="fill water"></div></div>
+      <div class="value" id="waterText">0%</div>
+    </div>
+
+    <div id="statePill">
+      <div style="font-weight:900;">상태</div>
+      <div id="stateText">-</div>
+    </div>
+
+    <div id="tips">
+      • <span class="kbd">좌클릭</span> 밥그릇 = 밥 채우기 (+호감도 1)<br/>
+      • <span class="kbd">좌클릭</span> 급수대 = 물 채우기 (+호감도 1)<br/>
+      • <span class="kbd">좌클릭</span> 햄스터 = 쓰다듬기 (+호감도 1)<br/>
+      • <span class="kbd">우클릭 드래그</span> 햄스터 = 집어서 이동 (목덜미 늘어남)<br/>
+      • 내려놓으면 <b>5초 멍때리기</b> 후 다음 행동 진행
+    </div>
+  </div>
+
+  <div id="win">
+    <div class="card">
+      <h2>완료 🎉</h2>
+      <p>호감도 100 달성. 햄스터가 완전히 마음을 열었습니다.</p>
+      <button id="restartBtn">다시 시작</button>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.161.0/build/three.module.js";
+
+    // -----------------------------
+    // Renderer / Scene
+    // -----------------------------
+    const container = document.getElementById("app");
+    const renderer = new THREE.WebGLRenderer({ antialias:true, alpha:true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+
+    // Ortho camera for 2D-ish feel, but fully 3D objects.
+    const cam = new THREE.OrthographicCamera(-9, 9, 5.5, -5.5, 0.1, 100);
+    cam.position.set(10, 12, 12);
+    cam.lookAt(0, 0, 0);
+
+    // Light (soft, cheerful)
+    const hemi = new THREE.HemisphereLight(0xffffff, 0xfff0dd, 0.95);
+    scene.add(hemi);
+
+    const key = new THREE.DirectionalLight(0xffffff, 0.95);
+    key.position.set(8, 14, 6);
+    key.castShadow = true;
+    key.shadow.mapSize.set(1024, 1024);
+    key.shadow.camera.left = -10;
+    key.shadow.camera.right = 10;
+    key.shadow.camera.top = 10;
+    key.shadow.camera.bottom = -10;
+    key.shadow.camera.near = 1;
+    key.shadow.camera.far = 40;
+    scene.add(key);
+
+    // Subtle fill light
+    const fill = new THREE.DirectionalLight(0xffffff, 0.35);
+    fill.position.set(-10, 10, -6);
+    scene.add(fill);
+
+    // -----------------------------
+    // Floor (bright "carpet" vibe)
+    // -----------------------------
+    const floorMat = new THREE.MeshStandardMaterial({ color: 0xf3e6d6, roughness: 0.98, metalness: 0.0 });
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(26, 18), floorMat);
+    floor.rotation.x = -Math.PI/2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    // Play area boundary (cute ring)
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(5.9, 6.1, 90),
+      new THREE.MeshStandardMaterial({ color: 0xffd1dc, roughness: 0.7, metalness: 0.0, side: THREE.DoubleSide })
+    );
+    ring.rotation.x = -Math.PI/2;
+    ring.position.y = 0.01;
+    ring.receiveShadow = true;
+    scene.add(ring);
+
+    // -----------------------------
+    // Helpers
+    // -----------------------------
+    const clamp01 = (v)=>Math.max(0, Math.min(1, v));
+    const lerp = (a,b,t)=>a+(b-a)*t;
+
+    const toastEl = document.getElementById("toast");
+    let toastT = 0;
+    function toast(msg, ms=900){
+      toastEl.textContent = msg;
+      toastEl.style.display = "block";
+      toastT = ms;
+    }
+
+    // UI refs
+    const affFill = document.getElementById("affFill");
+    const affText = document.getElementById("affText");
+    const foodFill = document.getElementById("foodFill");
+    const foodText = document.getElementById("foodText");
+    const waterFill = document.getElementById("waterFill");
+    const waterText = document.getElementById("waterText");
+    const stateText = document.getElementById("stateText");
+    const winEl = document.getElementById("win");
+    const restartBtn = document.getElementById("restartBtn");
+
+    // -----------------------------
+    // World objects (Wheel / Bowl / Water)
+    // -----------------------------
+    const interactables = [];
+
+    // Wheel (more toy-like)
+    const wheel = new THREE.Group();
+    const wheelPos = new THREE.Vector3(0, 0, -2.9);
+
+    const wheelFrame = new THREE.Mesh(
+      new THREE.TorusGeometry(1.45, 0.14, 18, 64),
+      new THREE.MeshStandardMaterial({ color: 0x86d8ff, roughness: 0.45, metalness: 0.05 })
+    );
+    wheelFrame.position.set(wheelPos.x, 1.55, wheelPos.z);
+    wheelFrame.rotation.y = Math.PI/2;
+    wheelFrame.castShadow = true;
+    wheel.add(wheelFrame);
+
+    const wheelInner = new THREE.Mesh(
+      new THREE.TorusGeometry(1.15, 0.10, 18, 64),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, metalness: 0.0 })
+    );
+    wheelInner.position.copy(wheelFrame.position);
+    wheelInner.rotation.copy(wheelFrame.rotation);
+    wheelInner.castShadow = true;
+    wheel.add(wheelInner);
+
+    const stand = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.09, 0.11, 2.2, 18),
+      new THREE.MeshStandardMaterial({ color: 0xffc86d, roughness: 0.75, metalness: 0.0 })
+    );
+    stand.position.set(wheelPos.x, 1.25, wheelPos.z);
+    stand.castShadow = true;
+    wheel.add(stand);
+
+    const base = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.35, 0.45, 0.28, 18),
+      new THREE.MeshStandardMaterial({ color: 0xffc86d, roughness: 0.75, metalness: 0.0 })
+    );
+    base.position.set(wheelPos.x, 0.14, wheelPos.z);
+    base.castShadow = true;
+    wheel.add(base);
+
+    const spokes = new THREE.Group();
+    spokes.position.copy(wheelFrame.position);
+    for (let i=0;i<12;i++){
+      const sp = new THREE.Mesh(
+        new THREE.BoxGeometry(0.08, 0.08, 2.55),
+        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 })
+      );
+      sp.rotation.y = Math.PI/2;
+      sp.rotation.z = (i/12)*Math.PI*2;
+      sp.castShadow = true;
+      spokes.add(sp);
+    }
+    wheel.add(spokes);
+    scene.add(wheel);
+
+    // Bowl
+    const bowl = new THREE.Group();
+    const bowlPos = new THREE.Vector3(-3.9, 0, 2.9);
+    bowl.position.copy(bowlPos);
+
+    const bowlOuter = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.05, 1.25, 0.55, 32, 1, true),
+      new THREE.MeshStandardMaterial({ color: 0xff8fb1, roughness: 0.8, side: THREE.DoubleSide })
+    );
+    bowlOuter.position.y = 0.28;
+    bowlOuter.castShadow = true;
+    bowl.add(bowlOuter);
+
+    const bowlBottom = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.02, 1.02, 0.07, 32),
+      new THREE.MeshStandardMaterial({ color: 0xff5f92, roughness: 0.85 })
+    );
+    bowlBottom.position.y = 0.04;
+    bowlBottom.castShadow = true;
+    bowl.add(bowlBottom);
+
+    const foodVisual = new THREE.Mesh(
+      new THREE.SphereGeometry(0.62, 18, 18),
+      new THREE.MeshStandardMaterial({ color: 0xffd38a, roughness: 0.95 })
+    );
+    foodVisual.name = "foodVisual";
+    foodVisual.position.y = 0.30;
+    foodVisual.scale.set(1, 0.35, 1);
+    foodVisual.castShadow = true;
+    bowl.add(foodVisual);
+
+    const bowlHit = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.35, 1.35, 0.9, 16),
+      new THREE.MeshBasicMaterial({ visible:false })
+    );
+    bowlHit.position.y = 0.45;
+    bowlHit.userData.kind = "bowl";
+    bowl.add(bowlHit);
+    interactables.push(bowlHit);
+
+    scene.add(bowl);
+
+    // Water station
+    const water = new THREE.Group();
+    const waterPos = new THREE.Vector3(4.1, 0, 2.6);
+    water.position.copy(waterPos);
+
+    const dish = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.98, 1.12, 0.38, 28),
+      new THREE.MeshStandardMaterial({ color: 0x7fe7ff, roughness: 0.75 })
+    );
+    dish.position.y = 0.20;
+    dish.castShadow = true;
+    water.add(dish);
+
+    const waterVisual = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.78, 0.90, 0.09, 24),
+      new THREE.MeshStandardMaterial({ color: 0x5bbcff, roughness: 0.2, metalness: 0.02, transparent:true, opacity:0.72 })
+    );
+    waterVisual.name = "waterVisual";
+    waterVisual.position.y = 0.29;
+    waterVisual.castShadow = true;
+    water.add(waterVisual);
+
+    const bottle = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.40, 0.55, 1.9, 28),
+      new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.15, metalness: 0.0, transparent:true, opacity:0.55, transmission: 0.0 })
+    );
+    bottle.position.set(0.95, 1.30, 0);
+    bottle.castShadow = true;
+    water.add(bottle);
+
+    const nozzle = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.06, 0.06, 0.9, 18),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, metalness: 0.05 })
+    );
+    nozzle.position.set(0.55, 0.68, 0);
+    nozzle.rotation.z = Math.PI/3.2;
+    nozzle.castShadow = true;
+    water.add(nozzle);
+
+    const waterHit = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.5, 1.5, 1.1, 16),
+      new THREE.MeshBasicMaterial({ visible:false })
+    );
+    waterHit.position.set(0.2, 0.55, 0);
+    waterHit.userData.kind = "water";
+    water.add(waterHit);
+    interactables.push(waterHit);
+
+    scene.add(water);
+
+    // -----------------------------
+    // "Realistic-ish" hamster material (procedural fur noise)
+    // -----------------------------
+    function makeFurMaps(size=256){
+      const c = document.createElement("canvas");
+      c.width = c.height = size;
+      const ctx = c.getContext("2d");
+      const img = ctx.createImageData(size, size);
+      // Per-pixel noise -> grayscale
+      for (let i=0;i<img.data.length;i+=4){
+        const v = 210 + (Math.random()*45)|0;
+        img.data[i+0]=v;
+        img.data[i+1]=v;
+        img.data[i+2]=v;
+        img.data[i+3]=255;
+      }
+      ctx.putImageData(img,0,0);
+
+      // soften (cheap blur by drawing scaled)
+      const c2 = document.createElement("canvas");
+      c2.width = c2.height = size;
+      const ctx2 = c2.getContext("2d");
+      ctx2.globalAlpha = 0.65;
+      ctx2.drawImage(c, -2, -2, size+4, size+4);
+      ctx2.drawImage(c,  2,  2, size-4, size-4);
+      ctx2.globalAlpha = 1;
+
+      const rough = new THREE.CanvasTexture(c2);
+      rough.wrapS = rough.wrapT = THREE.RepeatWrapping;
+      rough.repeat.set(3,3);
+
+      // Normal-ish map: reuse noise
+      const normal = new THREE.CanvasTexture(c2);
+      normal.wrapS = normal.wrapT = THREE.RepeatWrapping;
+      normal.repeat.set(5,5);
+
+      return { rough, normal };
+    }
+
+    const furMaps = makeFurMaps(256);
+
+    function hamsterMaterial(kind){
+      if (kind === "white"){
+        return new THREE.MeshPhysicalMaterial({
+          color: 0xffffff,
+          roughness: 0.95,
+          metalness: 0.0,
+          clearcoat: 0.0,
+          sheen: 0.35,
+          sheenRoughness: 0.85,
+          roughnessMap: furMaps.rough,
+          normalMap: furMaps.normal,
+          normalScale: new THREE.Vector2(0.18, 0.18),
+        });
+      }
+      if (kind === "black"){
+        return new THREE.MeshPhysicalMaterial({
+          color: 0x2a2a2a,
+          roughness: 0.92,
+          metalness: 0.0,
+          sheen: 0.25,
+          sheenRoughness: 0.8,
+          roughnessMap: furMaps.rough,
+          normalMap: furMaps.normal,
+          normalScale: new THREE.Vector2(0.15, 0.15),
+        });
+      }
+      // spot: base white, later add patches
+      return hamsterMaterial("white");
+    }
+
+    // -----------------------------
+    // Hamster model with "neck stretch" when held
+    // -----------------------------
+    function makeHamster(kind){
+      const g = new THREE.Group();
+      g.name = "hamster";
+
+      const bodyMat = hamsterMaterial(kind);
+      const eyeMat = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.25, metalness: 0.05 });
+      const pinkMat = new THREE.MeshStandardMaterial({ color: 0xf3a7b5, roughness: 0.85, metalness: 0.0 });
+
+      // Body
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.78, 36, 26), bodyMat);
+      body.scale.set(1.25, 0.92, 1.05);
+      body.position.set(0, 0.75, 0);
+      body.castShadow = true;
+      g.add(body);
+
+      // Head (separate to allow neck stretch)
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.60, 36, 26), bodyMat);
+      head.position.set(0.82, 0.86, 0);
+      head.castShadow = true;
+      g.add(head);
+
+      // Neck (stretches on drag)
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.22, 0.45, 18), bodyMat);
+      neck.position.set(0.48, 0.82, 0);
+      neck.rotation.z = Math.PI/2.2;
+      neck.castShadow = true;
+      g.add(neck);
+
+      // Ears
+      const earGeo = new THREE.SphereGeometry(0.18, 22, 16);
+      const earL = new THREE.Mesh(earGeo, bodyMat);
+      earL.position.set(0.90, 1.33, 0.22);
+      earL.castShadow = true;
+      g.add(earL);
+      const earR = earL.clone();
+      earR.position.z = -0.22;
+      g.add(earR);
+
+      const earInGeo = new THREE.SphereGeometry(0.11, 18, 14);
+      const earInL = new THREE.Mesh(earInGeo, pinkMat);
+      earInL.position.copy(earL.position).add(new THREE.Vector3(0.04,-0.02,0.03));
+      earInL.castShadow = true;
+      g.add(earInL);
+      const earInR = earInL.clone();
+      earInR.position.copy(earR.position).add(new THREE.Vector3(0.04,-0.02,-0.03));
+      g.add(earInR);
+
+      // Eyes
+      const eyeGeo = new THREE.SphereGeometry(0.075, 18, 14);
+      const eyeL = new THREE.Mesh(eyeGeo, eyeMat);
+      eyeL.position.set(1.10, 0.95, 0.18);
+      eyeL.castShadow = true;
+      g.add(eyeL);
+      const eyeR = eyeL.clone();
+      eyeR.position.z = -0.18;
+      g.add(eyeR);
+
+      // Tiny highlight
+      const hl = new THREE.Mesh(new THREE.SphereGeometry(0.022, 14, 12), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2 }));
+      hl.position.copy(eyeL.position).add(new THREE.Vector3(0.03,0.03,0.02));
+      g.add(hl);
+      const hr = hl.clone();
+      hr.position.copy(eyeR.position).add(new THREE.Vector3(0.03,0.03,-0.02));
+      g.add(hr);
+
+      // Nose
+      const nose = new THREE.Mesh(new THREE.SphereGeometry(0.06, 18, 14), pinkMat);
+      nose.position.set(1.18, 0.80, 0);
+      nose.castShadow = true;
+      g.add(nose);
+
+      // Feet
+      const footGeo = new THREE.SphereGeometry(0.16, 18, 14);
+      const footMat = new THREE.MeshStandardMaterial({ color: 0xeedcce, roughness: 0.95 });
+      const f1 = new THREE.Mesh(footGeo, footMat); f1.position.set(-0.15, 0.20, 0.32); f1.castShadow = true; g.add(f1);
+      const f2 = f1.clone(); f2.position.z = -0.32; g.add(f2);
+      const f3 = f1.clone(); f3.position.set(0.55, 0.20, 0.26); g.add(f3);
+      const f4 = f3.clone(); f4.position.z = -0.26; g.add(f4);
+
+      // Spots if needed
+      if (kind === "spot"){
+        const patchMat = new THREE.MeshPhysicalMaterial({ color: 0x3a2f2f, roughness: 0.95, metalness: 0.0, sheen:0.1, sheenRoughness:0.9 });
+        const p1 = new THREE.Mesh(new THREE.SphereGeometry(0.33, 24, 18), patchMat);
+        p1.scale.set(1.1, 0.7, 1.0);
+        p1.position.set(-0.10, 0.85, 0.25);
+        p1.castShadow = true;
+        g.add(p1);
+
+        const p2 = p1.clone();
+        p2.position.set(0.35, 0.72, -0.28);
+        p2.scale.set(0.95, 0.7, 1.0);
+        g.add(p2);
+
+        const p3 = p1.clone();
+        p3.position.set(0.85, 0.98, 0.02);
+        p3.scale.set(0.8, 0.55, 0.9);
+        g.add(p3);
+      }
+
+      // Hit collider
+      const hit = new THREE.Mesh(new THREE.SphereGeometry(0.95, 16, 12), new THREE.MeshBasicMaterial({ visible:false }));
+      hit.position.set(0.35, 0.80, 0);
+      hit.userData.kind = "hamster";
+      g.add(hit);
+
+      g.userData = {
+        kind, body, head, neck, hit,
+        baseHeadPos: head.position.clone(),
+        baseNeckPos: neck.position.clone(),
+        baseNeckScale: neck.scale.clone(),
+        bobPhase: Math.random()*Math.PI*2,
+      };
+
+      return g;
+    }
+
+    const kinds = ["white","black","spot"];
+    const hamster = makeHamster(kinds[(Math.random()*kinds.length)|0]);
+    hamster.position.set(0.6, 0, 1.2);
+    scene.add(hamster);
+
+    // -----------------------------
+    // Simulation state
+    // -----------------------------
+    let affection = 0;
+    let foodLevel = 0.45;
+    let waterLevel = 0.55;
+    let hunger = 0.15;
+    let thirst = 0.12;
+
+    let petCooldown = 0;
+    let mode = "wander";
+    let modeT = 0;
+    let modeLockUntil = 0; // ms absolute time until we allow leaving idle (for post-drop 5s)
+    let target = new THREE.Vector3();
+
+    const roamRadius = 5.7;
+
+    const STATE = {
+      wheel: "챗바퀴 타는 중",
+      wander: "돌아다니는 중",
+      idle: "멍때리는 중",
+      eat: "밥 먹는 중",
+      drink: "물 마시는 중",
+      drag: "들려있는 중",
+    };
+
+    function randomTarget(){
+      const a = Math.random()*Math.PI*2;
+      const r = Math.sqrt(Math.random()) * roamRadius;
+      return new THREE.Vector3(Math.cos(a)*r, 0, Math.sin(a)*r);
+    }
+
+    function setMode(next){
+      mode = next;
+      modeT = 0;
+
+      if (next === "wander") target.copy(randomTarget());
+      if (next === "wheel")  target.copy(wheelPos);
+      if (next === "eat")    target.copy(bowlPos);
+      if (next === "drink")  target.copy(waterPos);
+    }
+
+    function chooseNext(){
+      // Needs first if supplies exist
+      if (thirst > 0.62 && waterLevel > 0.08) return "drink";
+      if (hunger > 0.62 && foodLevel > 0.08) return "eat";
+
+      const r = Math.random();
+      if (r < 0.38) return "wheel";
+      if (r < 0.80) return "wander";
+      return "idle";
+    }
+
+    setMode(Math.random() < 0.45 ? "wheel" : "wander");
+
+    // UI update
+    function updateUI(){
+      const ap = clamp01(affection/100)*100;
+      affFill.style.width = `${ap}%`;
+      affText.textContent = `${affection}/100`;
+
+      foodFill.style.width = `${clamp01(foodLevel)*100}%`;
+      foodText.textContent = `${Math.round(clamp01(foodLevel)*100)}%`;
+
+      waterFill.style.width = `${clamp01(waterLevel)*100}%`;
+      waterText.textContent = `${Math.round(clamp01(waterLevel)*100)}%`;
+
+      stateText.textContent = STATE[mode] ?? "-";
+    }
+
+    function winCheck(){
+      if (affection >= 100) winEl.style.display = "flex";
+    }
+
+    restartBtn.addEventListener("click", ()=>{
+      winEl.style.display = "none";
+      affection = 0;
+      foodLevel = 0.45;
+      waterLevel = 0.55;
+      hunger = 0.15;
+      thirst = 0.12;
+      petCooldown = 0;
+      modeLockUntil = 0;
+      hamster.position.set(0.6, 0, 1.2);
+      setMode(Math.random() < 0.45 ? "wheel" : "wander");
+      toast("리셋 완료!");
+    });
+
+    // Consumables visuals
+    const fv = bowl.getObjectByName("foodVisual");
+    const wv = water.getObjectByName("waterVisual");
+    function updateConsumables(){
+      fv.scale.y = lerp(fv.scale.y, 0.12 + foodLevel*0.55, 0.12);
+      fv.position.y = 0.24 + fv.scale.y*0.10;
+
+      wv.scale.y = lerp(wv.scale.y, 0.10 + waterLevel*0.55, 0.12);
+      wv.position.y = 0.24 + wv.scale.y*0.10;
+    }
+
+    // -----------------------------
+    // Interaction (raycast + drag)
+    // -----------------------------
+    const raycaster = new THREE.Raycaster();
+    const mouse = new THREE.Vector2();
+    const plane = new THREE.Plane(new THREE.Vector3(0,1,0), 0);
+    const tmp = new THREE.Vector3();
+
+    function setMouse(e){
+      const rect = renderer.domElement.getBoundingClientRect();
+      mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      mouse.y = -(((e.clientY - rect.top) / rect.height) * 2 - 1);
+    }
+
+    function pick(e){
+      setMouse(e);
+      raycaster.setFromCamera(mouse, cam);
+      const pickables = [hamster.userData.hit, ...interactables];
+      const hits = raycaster.intersectObjects(pickables, true);
+      return hits.length ? hits[0].object : null;
+    }
+
+    function hitFloor(e){
+      setMouse(e);
+      raycaster.setFromCamera(mouse, cam);
+      return raycaster.ray.intersectPlane(plane, tmp) ? tmp.clone() : null;
+    }
+
+    window.addEventListener("contextmenu", (e)=>e.preventDefault());
+
+    let dragging = false;
+    let dragOffset = new THREE.Vector3();
+    let dragLift = 0;     // 0..1
+    let dragNeck = 0;     // 0..1
+
+    function gainAffection(reason){
+      if (affection >= 100) return;
+      affection = Math.min(100, affection + 1);
+      toast(`호감도 +1 (${reason})`, 850);
+      winCheck();
+    }
+
+    function leftClick(e){
+      const obj = pick(e);
+      if (!obj) return;
+
+      const kind = obj.userData.kind;
+      if (kind === "bowl"){
+        foodLevel = clamp01(foodLevel + 0.35);
+        gainAffection("밥 주기");
+      }
+      if (kind === "water"){
+        waterLevel = clamp01(waterLevel + 0.35);
+        gainAffection("물 채우기");
+      }
+      if (kind === "hamster"){
+        if (petCooldown <= 0){
+          gainAffection("쓰다듬기");
+          petCooldown = 900;
+          hamster.userData.bobPhase += 1.1;
+        } else {
+          toast("잠깐만… (쓰다듬기 쿨타임)", 750);
+        }
+      }
+    }
+
+    function rightDown(e){
+      const obj = pick(e);
+      if (!obj || obj.userData.kind !== "hamster") return;
+
+      const p = hitFloor(e);
+      if (!p) return;
+
+      dragging = true;
+      setMode("drag");
+      dragOffset.copy(hamster.position).sub(p);
+      toast("집어서 이동 중!", 700);
+    }
+
+    function move(e){
+      if (!dragging) return;
+      const p = hitFloor(e);
+      if (!p) return;
+
+      const desired = p.clone().add(dragOffset);
+
+      // clamp inside boundary
+      const v = new THREE.Vector2(desired.x, desired.z);
+      if (v.length() > roamRadius){
+        v.setLength(roamRadius);
+        desired.x = v.x;
+        desired.z = v.y;
+      }
+
+      hamster.position.x = desired.x;
+      hamster.position.z = desired.z;
+    }
+
+    function rightUp(){
+      if (!dragging) return;
+      dragging = false;
+
+      // Drop to ground, then 5s idle lock
+      hamster.position.y = 0;
+      setMode("idle");
+      modeLockUntil = performance.now() + 5000; // 5 seconds "blank"
+      toast("내려놓음 → 5초 멍때리기!", 950);
+    }
+
+    window.addEventListener("mousedown", (e)=>{
+      if (e.button === 0) leftClick(e);
+      if (e.button === 2) rightDown(e);
+    });
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", (e)=>{
+      if (e.button === 2) rightUp();
+    });
+
+    // -----------------------------
+    // Hamster animation + behavior
+    // -----------------------------
+    function moveToward(dt, dest, speed){
+      const pos = hamster.position;
+      const to = dest.clone().sub(pos);
+      to.y = 0;
+      const dist = to.length();
+      if (dist < 0.04) return true;
+      const dir = to.normalize();
+      const step = Math.min(dist, speed*dt);
+      pos.addScaledVector(dir, step);
+      hamster.rotation.y = Math.atan2(dir.z, dir.x);
+      return false;
+    }
+
+    function animNeck(dt){
+      // When dragging: lift and stretch neck (scruff motion)
+      const liftTarget = dragging ? 1 : 0;
+      dragLift = lerp(dragLift, liftTarget, 1 - Math.pow(0.001, dt)); // smoothing
+
+      // Lift up a bit
+      hamster.position.y = lerp(hamster.position.y, dragLift*0.9, 1 - Math.pow(0.001, dt));
+
+      // Stretch neck more when lifted
+      const stretchTarget = dragging ? 1 : 0;
+      dragNeck = lerp(dragNeck, stretchTarget, 1 - Math.pow(0.001, dt));
+
+      const u = hamster.userData;
+      // Head moves up/back slightly (scruff)
+      u.head.position.copy(u.baseHeadPos).add(new THREE.Vector3(0.0, dragNeck*0.22, 0.0));
+      // Neck length scales up (y) and slightly thins (x/z)
+      const neckScaleY = lerp(1.0, 2.2, dragNeck);
+      const neckScaleXZ = lerp(1.0, 0.80, dragNeck);
+      u.neck.scale.set(neckScaleXZ, neckScaleY, neckScaleXZ);
+
+      // Move neck to "connect" body-head nicely while stretched
+      u.neck.position.copy(u.baseNeckPos).add(new THREE.Vector3(0.05, dragNeck*0.12, 0.0));
+    }
+
+    function onWheel(dt, t){
+      const arrived = moveToward(dt, wheelPos.clone().add(new THREE.Vector3(0.2,0,0.0)), 1.1);
+      if (!arrived) return;
+
+      hamster.position.x = lerp(hamster.position.x, 0.65, 0.08);
+      hamster.position.z = lerp(hamster.position.z, -2.35, 0.08);
+
+      // run bob
+      const run = Math.sin(t*12) * 0.05;
+      hamster.position.y = Math.abs(run);
+      spokes.rotation.x += dt*3.6;
+    }
+
+    function onWander(dt, t){
+      const arrived = moveToward(dt, target, 0.9);
+      hamster.position.y = Math.abs(Math.sin(t*8 + hamster.userData.bobPhase))*0.03;
+      if (arrived){
+        if (Math.random() < 0.18) setMode("idle");
+        else target.copy(randomTarget());
+      }
+    }
+
+    function onIdle(dt, t){
+      // default idle (15s), plus post-drop forced 5s lock via modeLockUntil
+      hamster.position.y = Math.abs(Math.sin(t*2.2 + hamster.userData.bobPhase))*0.02;
+    }
+
+    function onEat(dt, t){
+      const arrived = moveToward(dt, bowlPos.clone().add(new THREE.Vector3(1.0,0,0)), 0.95);
+      if (!arrived) return;
+
+      hamster.position.y = Math.abs(Math.sin(t*10))*0.02;
+      const eatRate = 0.06; // per second
+      const d = eatRate * dt;
+      const took = Math.min(foodLevel, d);
+      foodLevel -= took;
+      hunger = clamp01(hunger - took*1.6);
+
+      if (foodLevel <= 0.01){
+        toast("밥이 부족해요!", 950);
+        setMode("idle");
+      }
+    }
+
+    function onDrink(dt, t){
+      const arrived = moveToward(dt, waterPos.clone().add(new THREE.Vector3(-1.0,0,0)), 0.95);
+      if (!arrived) return;
+
+      hamster.position.y = Math.abs(Math.sin(t*9))*0.02;
+      const drinkRate = 0.06;
+      const d = drinkRate * dt;
+      const took = Math.min(waterLevel, d);
+      waterLevel -= took;
+      thirst = clamp01(thirst - took*1.7);
+
+      if (waterLevel <= 0.01){
+        toast("물이 부족해요!", 950);
+        setMode("idle");
+      }
+    }
+
+    // -----------------------------
+    // Loop
+    // -----------------------------
+    let last = performance.now();
+    function tick(now){
+      const dt = Math.min(0.05, (now - last)/1000);
+      last = now;
+
+      // timers
+      modeT += dt*1000;
+      petCooldown = Math.max(0, petCooldown - dt*1000);
+      toastT = Math.max(0, toastT - dt*1000);
+      if (toastT <= 0) toastEl.style.display = "none";
+
+      // needs
+      hunger = clamp01(hunger + dt*0.010);
+      thirst = clamp01(thirst + dt*0.012);
+
+      // Forced logic: while dragging, do not switch
+      if (mode !== "drag"){
+        // if after drop and still within 5s lock: stay idle no matter what
+        if (mode === "idle" && now < modeLockUntil){
+          // do nothing
+        } else {
+          // release lock once time passes
+          if (now >= modeLockUntil) modeLockUntil = 0;
+
+          // "멍때리기" 기본 15초
+          if (mode === "idle" && modeT >= 15000){
+            setMode(chooseNext());
+          }
+          if (mode === "wheel" && modeT >= (8000 + Math.random()*5000)){
+            setMode(chooseNext());
+          }
+          if (mode === "wander" && modeT >= (12000 + Math.random()*6000)){
+            setMode(chooseNext());
+          }
+
+          // urgent interrupts
+          if (mode !== "eat" && hunger > 0.80 && foodLevel > 0.08) setMode("eat");
+          if (mode !== "drink" && thirst > 0.80 && waterLevel > 0.08) setMode("drink");
+        }
+      }
+
+      // Animate per mode
+      const t = now/1000;
+
+      if (mode === "wheel") onWheel(dt, t);
+      else if (mode === "wander") onWander(dt, t);
+      else if (mode === "idle") onIdle(dt, t);
+      else if (mode === "eat") onEat(dt, t);
+      else if (mode === "drink") onDrink(dt, t);
+      else if (mode === "drag"){
+        // small wiggle in hand
+        hamster.position.y = lerp(hamster.position.y, 0.9, 0.12);
+      }
+
+      // Neck stretch animation (drag only + smooth return)
+      animNeck(dt);
+
+      // clamp inside boundary
+      const v = new THREE.Vector2(hamster.position.x, hamster.position.z);
+      if (v.length() > roamRadius){
+        v.setLength(roamRadius);
+        hamster.position.x = v.x;
+        hamster.position.z = v.y;
+      }
+      hamster.position.y = Math.max(0, hamster.position.y);
+
+      // Shadows (cast)
+      hamster.traverse(o=>{
+        if (o.isMesh){
+          o.castShadow = true;
+        }
+      });
+
+      updateConsumables();
+      updateUI();
+
+      renderer.render(scene, cam);
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+
+    // Resize (keep ortho stable)
+    function onResize(){
+      renderer.setSize(innerWidth, innerHeight);
+      const aspect = innerWidth/innerHeight;
+      const viewSize = 11;
+      cam.left = -viewSize*aspect*0.75;
+      cam.right = viewSize*aspect*0.75;
+      cam.top = viewSize*0.5;
+      cam.bottom = -viewSize*0.5;
+      cam.updateProjectionMatrix();
+    }
+    addEventListener("resize", onResize);
+    onResize();
+
+    // Initial info
+    updateConsumables();
+    updateUI();
+    const label = hamster.userData.kind==="white" ? "흰색" : hamster.userData.kind==="black" ? "검은색" : "점박이";
+    toast(`햄스터 생성: ${label}`, 1200);
+  </script>
+</body>
+</html>
